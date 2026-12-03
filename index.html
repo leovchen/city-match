@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,viewport-fit=cover">
 <meta name="theme-color" content="#141A10">
 <title>城市性格匹配测试 · 循着心跳，认领一座城</title>
 <meta name="description" content="城市性格匹配测试：45 道题、12 大生活维度、32 座中国城市。循着心跳，认领属于你的那座城。">
@@ -24,11 +24,13 @@
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 body{font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Source Han Sans SC",system-ui,-apple-system,sans-serif;
-  background:var(--paper);color:var(--ink);line-height:1.72;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  background:var(--paper);color:var(--ink);line-height:1.72;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
 button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
 ::selection{background:var(--lime);color:var(--ink)}
 .wrap{max-width:640px;margin:0 auto;padding:0 22px;position:relative}
 .pg{display:none;min-height:100vh}
+#p0,#p1,#p2{padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom)}
 .pg.on{display:block}
 .ico{width:19px;height:19px;flex-shrink:0}
 
@@ -314,6 +316,15 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
 .all-bar{height:6px;background:var(--paper2);border-radius:4px;overflow:hidden}
 .all-bar i{display:block;height:100%;background:var(--oc);border-radius:4px}
 .all-pct{font-size:12.5px;font-weight:900;text-align:right;font-variant-numeric:tabular-nums}
+/* 其他城市汇总行：不给单独分数，只给区间 */
+.all-row.all-rest{background:var(--paper2);border-top:1px dashed var(--line)}
+.all-row.all-rest .all-name{color:var(--mute);font-weight:700}
+.all-row.all-rest .all-rank{color:var(--mute);font-weight:700}
+.all-row.all-rest .all-pct{color:var(--mute);font-weight:800}
+/* 同梯队标记：前二名分差很小时，避免拿 1% 当"更准" */
+.other-pct .tie-flag{display:block;margin-top:2px;padding:1px 0;
+  font-size:8.5px;font-style:normal;font-weight:800;letter-spacing:.02em;
+  color:var(--ink2);white-space:nowrap}
 
 /* 五行卡 */
 .wx-card{display:flex;gap:16px;align-items:center;background:linear-gradient(135deg,rgba(232,222,196,.5),rgba(255,255,255,.7));border:1px solid #EAE2CD;border-radius:var(--rm);padding:18px;margin-bottom:12px}
@@ -694,6 +705,22 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
   .temp-row{gap:5px}
   .temp-cell b{font-size:16px}
 }
+
+/* AI 生成示意图角标：所有城市配图统一标注，避免被当成实拍 */
+.ai-photo-wrap{position:relative;display:block;width:100%;height:100%}
+.ai-photo-wrap>img{width:100%;height:100%;display:block;object-fit:cover}
+.ai-tag{position:absolute;right:3px;bottom:3px;z-index:3;
+  padding:1px 4px;border-radius:3px;
+  font-size:7px;font-style:normal;font-weight:700;letter-spacing:.01em;line-height:1.5;
+  color:rgba(255,255,255,.9);background:rgba(0,0,0,.4);
+  pointer-events:none;white-space:nowrap;opacity:.9}
+/* 大图（登机牌）角标稍大一点 */
+.bd-photo .ai-tag{right:10px;bottom:10px;font-size:10px;padding:3px 8px;opacity:1}
+/* 小缩略图容器：保证角标不遮住序号与名称 */
+.other-photo .ai-photo-wrap,.bd-img .ai-photo-wrap{overflow:hidden}
+
+/* 配图统一说明 */
+.photo-note{font-size:11px;color:var(--mute);text-align:center;margin:10px 0 4px;font-weight:600;letter-spacing:.02em}
 </style>
 </head>
 <body>
@@ -708,7 +735,7 @@ button{font-family:inherit;cursor:pointer;border:none;background:none;color:inhe
         <a href="#homeCities">城市图鉴</a>
         <a href="#homeDims">维度图谱</a>
         <a href="#homeReport">报告预览</a>
-        <button class="nav-report" id="btnNavReport">我的报告</button>
+        <button class="nav-report" id="btnNavReport">报告包含什么</button>
       </nav>
     </header>
 
@@ -865,6 +892,10 @@ const DIMS = [
 ];
 
 const DIM_KEYS = DIMS.map(d=>d.k);
+
+/* 契合榜展示条数：只展示前 8 名，其余城市合并为"其他城市"，
+   不再给 32 座城市都发一个精确到个位的匹配度。 */
+const SHOW_TOP = 8;
 
 /* 选项分值用 {维度下标:分数} 稀疏写法，构建时展开为 12 维数组 */
 const QUESTIONS_RAW = [
@@ -3282,7 +3313,14 @@ function cityPhoto(city, cls, variant){
     ? (typeof CITY_CARD!=='undefined'?CITY_CARD:null)
     : (typeof CITY_HERO!=='undefined'?CITY_HERO:null);
   const src=(map && map[city.name]) || (typeof CITY_PHOTOS!=='undefined' && CITY_PHOTOS[city.name]) || '';
-  return src?`<img class="${cls||''}" src="${src}" alt="${city.name}城市实景" loading="lazy" decoding="async">`:'';
+  if(!src) return '';
+  // 大图才压角标；小缩略图靠区块统一说明，避免角标盖住画面
+  const withTag = (cls||'').indexOf('bd-img')>=0;
+  const alt = city.name+'城市景观示意图（AI 生成）';
+  if(!withTag){
+    return `<img class="${cls||''}" src="${src}" alt="${alt}" loading="lazy" decoding="async">`;
+  }
+  return `<span class="ai-photo-wrap"><img class="${cls||''}" src="${src}" alt="${alt}" loading="lazy" decoding="async"><i class="ai-tag">AI 生成示意图</i></span>`;
 }
 
 /* ---------- 城市深度探索 ---------- */
@@ -3458,24 +3496,37 @@ function renderResult(ctx){
     <p class="hero-sig-mobile">「${city.sig}」</p>
   </section>`;
 
-  /* 契合榜 */
-  const others=ranked.slice(1,7);
+  /* 契合榜：只展示前 8 名，其余合并为"其他城市"。
+     主城与第二名的分差若在 4 分以内，明确标注为同一梯队，避免伪精确。 */
+  const TIE_GAP=4;
+  const tiedRunnerUp = ranked.length>1 && (ranked[0].pct-ranked[1].pct)<=TIE_GAP;
+  const others=ranked.slice(1,SHOW_TOP);
   const otherHTML=others.map((o,i)=>`
     <div class="other-card" style="--oc:${o.city.color}">
       <div class="other-rank">${String(i+2).padStart(2,'0')}</div>
       ${cityPhoto(o.city,'other-photo')}
       <div class="other-name">${o.city.name}<small>${o.city.en}</small></div>
       <div class="other-bar"><i style="width:${o.pct}%"></i></div>
-      <div class="other-pct">${o.pct}%</div>
+      <div class="other-pct">${o.pct}%${(tiedRunnerUp && i===0)?'<em class="tie-flag">同档</em>':''}</div>
     </div>`).join('');
 
-  const allHTML=ranked.map((o,i)=>`
+  const restList=ranked.slice(SHOW_TOP);
+  const restMin=restList.length?restList[restList.length-1].pct:0;
+  const restMax=restList.length?restList[0].pct:0;
+
+  const allHTML=ranked.slice(0,SHOW_TOP).map((o,i)=>`
     <div class="all-row ${i===0?'top':''}" style="--oc:${o.city.color}">
       <span class="all-rank">${String(i+1).padStart(2,'0')}</span>
       <span class="all-name">${o.city.name}</span>
       <span class="all-bar"><i style="width:${o.pct}%"></i></span>
       <span class="all-pct">${o.pct}%</span>
-    </div>`).join('');
+    </div>`).join('')
+    + (restList.length?`<div class="all-row all-rest">
+      <span class="all-rank">${String(SHOW_TOP+1).padStart(2,'0')}+</span>
+      <span class="all-name">其他 ${restList.length} 座城市</span>
+      <span class="all-bar"></span>
+      <span class="all-pct">${restMin}–${restMax}%</span>
+    </div>`:'');
 
   /* 12维明细 */
   const dimBars=DIMS.map((d,i)=>{
@@ -3563,7 +3614,8 @@ function renderResult(ctx){
   <section class="sec in" id="sec-match">
     ${secTitle('chart','01','城市契合榜','除了 '+city.name+'，这些城市也与你心有灵犀')}
     <div class="other-list">${otherHTML}</div>
-    <div class="all-wrap"><div class="all-head"><span>全部 ${CITIES.length} 城契合排行</span><span>你的城市坐标</span></div>
+    <p class="photo-note">以上城市配图均为 AI 生成示意图，非实拍。</p>
+    <div class="all-wrap"><div class="all-head"><span>契合度前 ${SHOW_TOP} 名</span><span>你的城市坐标</span></div>
       <div class="all-list">${allHTML}</div></div>
   </section>
 
@@ -3673,28 +3725,38 @@ function cosineDemean(a,b){
 }
 
 /* 相似度→百分比：cos 越高曲线越贴合，百分比越高。
-   区间 [-0.2, 0.95] 映射到 [30, 96]，轻微幂放大拉开梯队。 */
+   区间 [-0.2, 0.95] 映射到 [30, 96]。 */
 function simToPct(cos){
   const n=clamp((cos+0.2)/1.15,0,1);
   return Math.round(38+58*Math.pow(n,1.12));
 }
+
+/* 契合度分档：不给尾部城市发"看起来很精确"的分数，而是归入语义档位 */
+const FIT_TIERS=[
+  {min:88, tag:'高度契合', desc:'气质结构几乎重合'},
+  {min:78, tag:'较为契合', desc:'主要维度能对上'},
+  {min:68, tag:'部分契合', desc:'有共鸣也有互补'},
+  {min:0,  tag:'气质互补', desc:'差异大于相似'}
+];
+function fitTier(pct){ return FIT_TIERS.find(t=>pct>=t.min); }
 
 function rankCities(profile){
   const list=CITIES.map(city=>({
     city,
     cos:cosineDemean(profile,city.vec)
   })).sort((a,b)=>b.cos-a.cos);
-  list.forEach(o=>{o.pct=simToPct(o.cos)});
-  // 保证严格梯队：相邻至少差 1 个百分点，避免同分并列显得没有区分
-  for(let i=1;i<list.length;i++){
-    if(list[i].pct>=list[i-1].pct) list[i].pct=list[i-1].pct-1;
-  }
-  // 保底：契合度不低于 52%，避免榜单尾部出现"15%"这类失真的低分
-  const FLOOR=52;
-  for(let i=list.length-1;i>=0;i--){
-    if(list[i].pct<FLOOR) list[i].pct=FLOOR+Math.max(0,Math.floor((i-list.length+1)/4));
-  }
+  // 直接用真实相似度换算，不做"相邻必差 1"的强制阶梯，也不做 52% 保底。
+  list.forEach(o=>{ o.pct=simToPct(o.cos); o.tier=fitTier(o.pct); });
   return list;
+}
+
+/* 拆分展示：前 N 名逐个显示，其余合并为一个区间 */
+function splitRanking(ranked){
+  const top=ranked.slice(0,SHOW_TOP);
+  const rest=ranked.slice(SHOW_TOP);
+  const restMin=rest.length?rest[rest.length-1].pct:0;
+  const restMax=rest.length?rest[0].pct:0;
+  return {top, rest, restRange:rest.length?[restMin,restMax]:null, restCount:rest.length};
 }
 
 /* ---------- 共鸣理由 ---------- */
@@ -4197,7 +4259,17 @@ document.addEventListener('DOMContentLoaded',()=>{
   const ctaAtlas=$('#btnCtaAtlas');if(ctaAtlas)ctaAtlas.onclick=goHomeCities;
   const more=$('#btnMoreCities');if(more)more.onclick=()=>{homeShowAll=!homeShowAll;renderHomeGrid()};
   renderHomeHero();renderHomeFilters();renderHomeGrid();renderDimPreview();renderQuick();
-  const navReport=$('#btnNavReport');if(navReport)navReport.onclick=()=>{const el=$('#homeReport');if(el)el.scrollIntoView({behavior:'smooth'})};
+  /* 导航按钮：无结果时滚到"报告包含什么"介绍区；有结果时直接跳到用户的报告 */
+  const navReport=$('#btnNavReport');
+  if(navReport)navReport.onclick=()=>{
+    const hasResult=userProfile&&userProfile.length;
+    if(hasResult){
+      showPage('p2');
+      const el=$('#result');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});
+    }else{
+      const el=$('#homeReport');if(el)el.scrollIntoView({behavior:'smooth'});
+    }
+  };
   $('#btnNext').onclick=()=>{
     if(advanceTimer)clearTimeout(advanceTimer);
     if(answers[cur]<0){alert('请选择一个答案再继续');return;}
